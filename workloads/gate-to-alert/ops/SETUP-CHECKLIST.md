@@ -16,12 +16,13 @@ specific subscription, resource groups, region, and deployment.
 - [x] Create only `rg-g2a-lab` in the workload region, after approval. It has
   been created in `southcentralus`.
 
-- [ ] Before Phase 3, confirm subscription availability and model-provider
-  choices in the SRE Agent portal. Microsoft Learn lists `centralus` as
-  supported, but subscription registration is tenant-specific. Obtain explicit
-  approval before creating the billable `sre-g2a` agent or its managed identity.
-  Create `rg-g2a-agent` in the portal only after that approval; do not use a
-  direct `az group create`.
+- [ ] Before Phase 3 agent setup, confirm subscription availability and
+  model-provider choices in the SRE Agent portal. Microsoft Learn lists
+  `centralus` as supported, but subscription registration is tenant-specific.
+  The user approved provisioning `sre-g2a` in Central US with a 2,000 monthly
+  AAU cap; provider availability and choice still require a portal readback
+  before creation. Create `rg-g2a-agent` in the portal; do not use a direct
+  `az group create`.
 
 - [ ] Configure the `g2a-deploy` GitHub environment with a required reviewer.
 - [ ] Configure an Entra application/service principal with a federated
@@ -68,22 +69,27 @@ No portal-only Phase 1 configuration is identified.
 
 ### Phase 2 release gate
 
-- [ ] Review and approve the protected `g2a-deploy` environment for workflow
-  run `46722961726` before it can update `alert-engine`. The run builds the
-  merged 1.15.0 image with `Features__ReadingFastPath=false`; no Azure write
-  occurs until the environment gate is approved.
-- [ ] After it completes, read back the running revision, image tag, `APP_VERSION`,
-  `GIT_SHA`, and feature flag. Read back the Application Insights deployment
-  annotation. Keep the simulation disabled until the rest of the demo path is
-  verified.
+- [x] Approve the protected `g2a-deploy` environment for workflow run
+  `46722961726`. The 1.15.0 image was deployed with
+  `Features__ReadingFastPath=false`.
+- [x] Read back the running revision, image tag, `APP_VERSION`, `GIT_SHA`, and
+  feature flag. Revision `alert-engine--0000003` is healthy and active on
+  image/SHA `26a3764837f0d157ff3de798507deee18d2217c3`, version `1.15.0`,
+  fast path `false`.
+- [ ] Fix the shared Application Insights target resolver and add its
+  StrictMode regression test (PR #20). The release run failed after the app
+  update because `appi-g2a` has no optional `amlab-component` tag. After PR #20
+  merges, rerun the protected release and read back the Deployment annotation.
+  Keep the simulation disabled until the rest of the demo path is verified.
 
 ### Phase 3 alert and estate deployment
 
 - [ ] PR #18 merged the SLO/anomaly alert foundation and non-fault-specific
-  knowledge files; its deploy job was not run. Merge the separate 60-rule
-  estate change, then dispatch `Deploy gate-to-alert operations` from `master`
-  with `apply=true`. The protected job validates and shows a `what-if` before
-  applying the alert foundation and seed estate only to `rg-g2a-lab`.
+  knowledge files; PR #19 merged the 60-rule estate. Neither is deployed.
+  Complete the Phase 2 release first, then dispatch `Deploy gate-to-alert
+  operations` from `master` with `apply=true`. The protected job validates and
+  shows a `what-if` before applying the alert foundation and seed estate only
+  to `rg-g2a-lab`.
 - [ ] Add the presenter's email receiver to `ag-g2a-oncall` through the Azure
   portal. Do not put an address in code or commit history. Read back the group
   and receiver list before running the demo.
