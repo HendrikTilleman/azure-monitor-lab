@@ -3,6 +3,12 @@ targetScope = 'resourceGroup'
 @description('Supported health model region; the workload remains in southcentralus.')
 param location string = 'centralus'
 
+@description('Create Reader when the exact role assignment is not already present.')
+param deployReaderRole bool = true
+
+@description('Create Monitoring Reader when the exact role assignment is not already present.')
+param deployMonitoringReaderRole bool = true
+
 var suffix = uniqueString(subscription().id, resourceGroup().id)
 var readerRole = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')
 var monitoringReaderRole = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '43d0d8ad-25c7-4714-9337-8ba259a9fe05')
@@ -38,14 +44,14 @@ resource model 'Microsoft.CloudHealth/healthmodels@2026-11-01' = {
   properties: {}
 }
 
-module resourceReader 'health-model-role.bicep' = {
+module resourceReader 'health-model-role.bicep' = if (deployReaderRole) {
   name: 'g2a-health-model-resource-reader'
   params: {
     principalId: model.identity.principalId
     roleDefinitionId: readerRole
   }
 }
-module monitoringReader 'health-model-role.bicep' = {
+module monitoringReader 'health-model-role.bicep' = if (deployMonitoringReaderRole) {
   name: 'g2a-health-model-monitoring-reader'
   params: {
     principalId: model.identity.principalId
