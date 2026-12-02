@@ -1,6 +1,5 @@
 targetScope = 'resourceGroup'
 
-// The existing root and its alerts are intentionally not managed by this template.
 @description('Supported health model region; the workload remains in southcentralus.')
 param location string = 'centralus'
 
@@ -23,6 +22,9 @@ resource notifier 'Microsoft.App/containerApps@2024-03-01' existing = {
 resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' existing = {
   name: 'psql-g2a-${suffix}'
 }
+resource onCall 'Microsoft.Insights/actionGroups@2024-10-01-preview' existing = {
+  name: 'ag-g2a-oncall'
+}
 resource model 'Microsoft.CloudHealth/healthmodels@2026-11-01' = {
   name: 'hm-g2a-gate-to-alert'
   location: location
@@ -36,49 +38,18 @@ resource model 'Microsoft.CloudHealth/healthmodels@2026-11-01' = {
   properties: {}
 }
 
-resource workspaceReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: workspace
-  name: guid(workspace.id, model.id, monitoringReaderRole)
-  properties: {
+module resourceReader 'health-model-role.bicep' = {
+  name: 'g2a-health-model-resource-reader'
+  params: {
     principalId: model.identity.principalId
-    principalType: 'ServicePrincipal'
+    roleDefinitionId: readerRole
+  }
+}
+module monitoringReader 'health-model-role.bicep' = {
+  name: 'g2a-health-model-monitoring-reader'
+  params: {
+    principalId: model.identity.principalId
     roleDefinitionId: monitoringReaderRole
-  }
-}
-resource eventHubReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: eventHub
-  name: guid(eventHub.id, model.id, readerRole)
-  properties: {
-    principalId: model.identity.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: readerRole
-  }
-}
-resource engineReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: engine
-  name: guid(engine.id, model.id, readerRole)
-  properties: {
-    principalId: model.identity.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: readerRole
-  }
-}
-resource notifierReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: notifier
-  name: guid(notifier.id, model.id, readerRole)
-  properties: {
-    principalId: model.identity.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: readerRole
-  }
-}
-resource postgresReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: postgres
-  name: guid(postgres.id, model.id, readerRole)
-  properties: {
-    principalId: model.identity.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: readerRole
   }
 }
 
@@ -89,6 +60,29 @@ resource auth 'Microsoft.CloudHealth/healthmodels/authenticationsettings@2026-11
     authenticationKind: 'ManagedIdentity'
     displayName: 'Monitoring identity'
     managedIdentityName: 'SystemAssigned'
+  }
+}
+
+resource root 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01' = {
+  parent: model
+  name: 'hm-g2a-gate-to-alert'
+  properties: {
+    alerts: {
+      degraded: {
+        severity: 'Sev2'
+        description: 'Gate-to-alert path degraded.'
+        actionGroupIds: [
+          onCall.id
+        ]
+      }
+      unhealthy: {
+        severity: 'Sev1'
+        description: 'Gate-to-alert path unhealthy.'
+        actionGroupIds: [
+          onCall.id
+        ]
+      }
+    }
   }
 }
 
@@ -136,7 +130,7 @@ AppTraces
       }
     }
   }
-  dependsOn: [workspaceReader]
+  dependsOn: [monitoringReader]
 }
 
 resource eventHubEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01' = {
@@ -154,7 +148,7 @@ resource eventHubEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01'
       }
     }
   }
-  dependsOn: [eventHubReader]
+  dependsOn: [resourceReader]
 }
 
 resource engineEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01' = {
@@ -176,7 +170,7 @@ resource engineEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01' =
       }
     }
   }
-  dependsOn: [engineReader]
+  dependsOn: [resourceReader]
 }
 
 resource poolEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01' = {
@@ -226,7 +220,7 @@ pool
       }
     }
   }
-  dependsOn: [workspaceReader]
+  dependsOn: [monitoringReader]
 }
 
 resource postgresEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01' = {
@@ -244,7 +238,7 @@ resource postgresEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01'
       }
     }
   }
-  dependsOn: [postgresReader]
+  dependsOn: [resourceReader]
 }
 
 resource notifierEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01' = {
@@ -262,7 +256,7 @@ resource notifierEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01'
       }
     }
   }
-  dependsOn: [notifierReader]
+  dependsOn: [resourceReader]
 }
 
 var edges = [
@@ -281,6 +275,9 @@ resource relationships 'Microsoft.CloudHealth/healthmodels/relationships@2026-11
     parentEntityName: edge.parent
     childEntityName: edge.child
   }
+  dependsOn: [
+    root
+  ]
 }]
 
 output healthModelId string = model.id

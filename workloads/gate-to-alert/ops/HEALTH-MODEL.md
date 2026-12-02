@@ -1,10 +1,11 @@
 # Gate-to-alert health model
 
-`infra/health-model.bicep` is a partial model for the existing
+`infra/health-model.bicep` is a create-or-replace deployment for the existing
 `hm-g2a-gate-to-alert` in `rg-g2a-lab`, Central US. It adds the path, Event
 Hubs, alert-engine, PostgreSQL and notifier entities, a pool anomaly entity,
-and their relationships. It does not manage the existing root entity or its
-alerts. Existing action groups and their receivers are not deployed.
+and their relationships. It also owns the root entity alerts and intentionally
+overwrites portal edits to these managed entities. The existing action group
+and its receivers are referenced but not deployed or changed.
 
 The path has the 90-second degraded and 120-second unhealthy p95 signal.
 Event Hubs uses Resource Health. The connection-pool signal adapts the B5
@@ -25,7 +26,7 @@ After review and merge, dispatch **Deploy gate-to-alert health model** on
 `master`. With `apply=false`, the protected `g2a-deploy` job validates and
 shows the what-if only. With `apply=true`, the plan runs first and a separate
 protected job waits for approval before applying it. Review all changes and
-the five scoped role assignments before approving. The workflow requires the
+the two read-only resource-group role assignments before approving. The workflow requires the
 existing model in Central US and applies only to `rg-g2a-lab`; it does not
 deploy the alert-foundation template or overwrite `ag-g2a-oncall`.
 
