@@ -64,15 +64,32 @@ jobs:
             --resource-type Microsoft.CloudHealth/healthmodels \
             --name hm-g2a-gate-to-alert --api-version 2026-11-01 \
             --query location -o tsv)" = "centralus"
+          principal_id="$(az resource show --resource-group rg-g2a-lab \
+            --resource-type Microsoft.CloudHealth/healthmodels \
+            --name hm-g2a-gate-to-alert --api-version 2026-11-01 \
+            --query identity.principalId -o tsv)"
+          scope="/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/rg-g2a-lab"
+          reader_count="$(az role assignment list --assignee-object-id "$principal_id" \
+            --scope "$scope" --role Reader --query 'length(@)' -o tsv)"
+          monitoring_count="$(az role assignment list --assignee-object-id "$principal_id" \
+            --scope "$scope" --role 'Monitoring Reader' --query 'length(@)' -o tsv)"
+          echo "DEPLOY_READER_ROLE=$([[ \"$reader_count\" -eq 0 ]] && echo true || echo false)" >> "$GITHUB_ENV"
+          echo "DEPLOY_MONITORING_READER_ROLE=$([[ \"$monitoring_count\" -eq 0 ]] && echo true || echo false)" >> "$GITHUB_ENV"
       - name: Validate and show deployment plan
         shell: bash
         run: |
           az deployment group validate --resource-group rg-g2a-lab \
             --template-file workloads/gate-to-alert/infra/health-model.bicep \
-            --parameters location=centralus --only-show-errors
+            --parameters location=centralus \
+              deployReaderRole="$DEPLOY_READER_ROLE" \
+              deployMonitoringReaderRole="$DEPLOY_MONITORING_READER_ROLE" \
+            --only-show-errors
           az deployment group what-if --resource-group rg-g2a-lab \
             --template-file workloads/gate-to-alert/infra/health-model.bicep \
-            --parameters location=centralus --mode Incremental --only-show-errors -o json
+            --parameters location=centralus \
+              deployReaderRole="$DEPLOY_READER_ROLE" \
+              deployMonitoringReaderRole="$DEPLOY_MONITORING_READER_ROLE" \
+            --mode Incremental --only-show-errors -o json
       - name: Clear Azure session
         if: always()
         run: az account clear
@@ -108,12 +125,26 @@ jobs:
             --resource-type Microsoft.CloudHealth/healthmodels \
             --name hm-g2a-gate-to-alert --api-version 2026-11-01 \
             --query location -o tsv)" = "centralus"
+          principal_id="$(az resource show --resource-group rg-g2a-lab \
+            --resource-type Microsoft.CloudHealth/healthmodels \
+            --name hm-g2a-gate-to-alert --api-version 2026-11-01 \
+            --query identity.principalId -o tsv)"
+          scope="/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/rg-g2a-lab"
+          reader_count="$(az role assignment list --assignee-object-id "$principal_id" \
+            --scope "$scope" --role Reader --query 'length(@)' -o tsv)"
+          monitoring_count="$(az role assignment list --assignee-object-id "$principal_id" \
+            --scope "$scope" --role 'Monitoring Reader' --query 'length(@)' -o tsv)"
+          echo "DEPLOY_READER_ROLE=$([[ \"$reader_count\" -eq 0 ]] && echo true || echo false)" >> "$GITHUB_ENV"
+          echo "DEPLOY_MONITORING_READER_ROLE=$([[ \"$monitoring_count\" -eq 0 ]] && echo true || echo false)" >> "$GITHUB_ENV"
       - name: Deploy partial health model
         shell: bash
         run: |
           az deployment group create --resource-group rg-g2a-lab \
             --template-file workloads/gate-to-alert/infra/health-model.bicep \
-            --parameters location=centralus --mode Incremental --only-show-errors
+            --parameters location=centralus \
+              deployReaderRole="$DEPLOY_READER_ROLE" \
+              deployMonitoringReaderRole="$DEPLOY_MONITORING_READER_ROLE" \
+            --mode Incremental --only-show-errors
       - name: Clear Azure session
         if: always()
         run: az account clear
